@@ -1,0 +1,146 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#10152b">
+<title>CHAOS RUSH</title>
+<style>
+  *{box-sizing:border-box} html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#10152b;font-family:system-ui,Arial,sans-serif;color:white}
+  #game{position:fixed;inset:0} canvas{display:block}
+  #hud{position:fixed;top:14px;left:14px;right:14px;display:flex;justify-content:space-between;align-items:flex-start;pointer-events:none;gap:12px}
+  .panel{background:#10152bd9;border:1px solid #ffffff2b;border-radius:14px;padding:10px 14px;backdrop-filter:blur(8px);box-shadow:0 8px 30px #0005}
+  #brand{font-weight:900;letter-spacing:2px;font-size:clamp(17px,3vw,25px);color:#7df9ff;text-shadow:0 0 18px #00d9ff66}
+  #stats{font-size:13px;line-height:1.65;text-align:right}
+  #message{position:fixed;left:50%;top:22%;transform:translateX(-50%);text-align:center;font-weight:900;font-size:clamp(22px,5vw,42px);text-shadow:0 4px 18px #000;pointer-events:none;width:90%}
+  #hint{position:fixed;left:50%;bottom:118px;transform:translateX(-50%);background:#10152bd9;border:1px solid #ffffff33;border-radius:12px;padding:8px 13px;font-size:12px;color:#dce7ff;white-space:nowrap;pointer-events:none}
+  #controls{position:fixed;bottom:20px;left:0;right:0;display:flex;justify-content:center;gap:12px;padding:0 14px}
+  button{border:1px solid #ffffff55;background:#172344eF;color:white;border-radius:16px;min-width:68px;height:62px;font-size:22px;font-weight:800;box-shadow:0 7px 20px #0005;touch-action:none}
+  button:active{transform:scale(.96);background:#28518b}
+  #jump{min-width:100px;background:#087f9b}
+  #start{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);border:0;border-radius:18px;background:linear-gradient(135deg,#00c6ff,#7b2ff7);padding:17px 30px;font-size:18px;letter-spacing:1px;min-width:190px;height:auto}
+  #overlay{position:fixed;inset:0;background:linear-gradient(#08102788,#081027bb);display:flex;align-items:center;justify-content:center;text-align:center}
+  #card{width:min(90vw,440px);padding:26px 22px;border:1px solid #ffffff3a;border-radius:24px;background:#101a35ed;box-shadow:0 20px 70px #0008}
+  #card h1{margin:0 0 8px;font-size:36px;letter-spacing:2px;color:#7df9ff}
+  #card p{color:#d6def5;line-height:1.5;margin:8px 0 18px}
+  #card small{color:#aab7d6}
+  @media(min-width:700px){#controls{bottom:25px}button{min-width:76px;height:66px}}
+</style>
+</head>
+<body>
+<div id="game"></div>
+<div id="hud">
+  <div class="panel"><div id="brand">CHAOS RUSH</div><div style="font-size:11px;color:#b8c9e8">OBSTACLE RUN</div></div>
+  <div class="panel" id="stats">DISTANCE <b id="distance">0</b> m<br>BEST <b id="best">0</b> m</div>
+</div>
+<div id="message"></div>
+<div id="hint">← → move · SPACE / ↑ jump</div>
+<div id="controls">
+  <button id="left" aria-label="Move left">◀</button>
+  <button id="jump" aria-label="Jump">JUMP</button>
+  <button id="right" aria-label="Move right">▶</button>
+</div>
+<div id="overlay">
+  <div id="card">
+    <h1>CHAOS RUSH</h1>
+    <p>Dodge the barriers, jump over the chaos and see how far you can run!</p>
+    <small>Keyboard: A / D or ← / → · Jump: SPACE / W / ↑<br>Phone: use the buttons below</small><br><br>
+    <button id="start">START RUN</button>
+  </div>
+</div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+const mount=document.getElementById('game');
+const scene=new THREE.Scene();
+scene.background=new THREE.Color(0x111a36);
+scene.fog=new THREE.Fog(0x111a36,24,105);
+const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,180);
+camera.position.set(0,6.2,11.5);
+const renderer=new THREE.WebGLRenderer({antialias:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled=true;
+renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+mount.appendChild(renderer.domElement);
+
+scene.add(new THREE.HemisphereLight(0xb8dcff,0x26304b,2.0));
+const sun=new THREE.DirectionalLight(0xffffff,2.2);sun.position.set(-5,12,7);sun.castShadow=true;scene.add(sun);
+
+const mat=(color,rough=.65,metal=0)=>new THREE.MeshStandardMaterial({color,roughness:rough,metalness:metal});
+const floorMat=mat(0x252e50), stripeMat=mat(0x4beaff,.4,.25);
+const floor=new THREE.Mesh(new THREE.BoxGeometry(12,.5,150),floorMat);floor.position.set(0,-.35,-55);floor.receiveShadow=true;scene.add(floor);
+for(let x of [-4,0,4]){const line=new THREE.Mesh(new THREE.BoxGeometry(.045,.025,150),stripeMat);line.position.set(x,-.075,-55);scene.add(line)}
+for(let z=4;z>-125;z-=8){
+  const tile=new THREE.Mesh(new THREE.BoxGeometry(11.8,.035,.06),mat(0x53618a));tile.position.set(0,-.075,z);scene.add(tile);
+}
+for(let side of [-1,1]){
+ const rail=new THREE.Mesh(new THREE.BoxGeometry(.35,.7,150),mat(side<0?0x7b2ff7:0x00c6ff));rail.position.set(side*6,-.05,-55);scene.add(rail);
+}
+const playerMat=mat(0xffcc42,.35,.1), darkMat=mat(0x26334e);
+const player=new THREE.Group();scene.add(player);
+const body=new THREE.Mesh(new THREE.CapsuleGeometry(.48,.85,5,10),playerMat);body.position.y=1.05;body.castShadow=true;player.add(body);
+const visor=new THREE.Mesh(new THREE.BoxGeometry(.55,.18,.08),mat(0x10223b,.2,.4));visor.position.set(0,1.38,-.43);player.add(visor);
+const band=new THREE.Mesh(new THREE.TorusGeometry(.5,.07,8,24),mat(0x00e5ff,.25,.4));band.rotation.x=Math.PI/2;band.position.y=.62;player.add(band);
+const shadow=new THREE.Mesh(new THREE.CircleGeometry(.55,24),new THREE.MeshBasicMaterial({color:0x000000,transparent:true,opacity:.25}));shadow.rotation.x=-Math.PI/2;shadow.position.y=-.08;player.add(shadow);
+
+const obstacleMats=[mat(0xff426e),mat(0xffa62b),mat(0x9b5cff),mat(0x00d5b0)];
+let obstacles=[];
+function makeObstacle(z){
+ const lane=[-3.4,0,3.4][Math.floor(Math.random()*3)];
+ const type=Math.random();
+ let mesh;
+ if(type<.48){
+  mesh=new THREE.Mesh(new THREE.BoxGeometry(2.25,1.5,1.0),obstacleMats[Math.floor(Math.random()*4)]);
+  mesh.position.set(lane,.72,z);
+ }else{
+  mesh=new THREE.Mesh(new THREE.BoxGeometry(2.6,.55,.8),obstacleMats[Math.floor(Math.random()*4)]);
+  mesh.position.set(lane,1.55,z);
+ }
+ mesh.castShadow=true;mesh.receiveShadow=true;scene.add(mesh);
+ obstacles.push({mesh,lane,spin:Math.random()>.5?1:-1});
+}
+for(let i=0;i<16;i++)makeObstacle(-18-i*7.3);
+
+let running=false,over=false, distance=0,best=Number(localStorage.getItem('chaosRushBest')||0);
+let lane=0,vy=0,playerY=0,speed=15,last=0,spawnAt=-135;
+const distEl=document.getElementById('distance'),bestEl=document.getElementById('best'),overlay=document.getElementById('overlay'),message=document.getElementById('message');
+bestEl.textContent=best;
+function start(){distance=0;lane=0;vy=0;playerY=0;speed=15;over=false;running=true;message.textContent='';overlay.style.display='none';player.position.set(0,0,0);obstacles.forEach(o=>scene.remove(o.mesh));obstacles=[];for(let i=0;i<16;i++)makeObstacle(-18-i*7.3);spawnAt=-135;last=performance.now();}
+function move(d){if(!running)return;lane=Math.max(-1,Math.min(1,lane+d))}
+function jump(){if(running&&playerY<=.01){vy=9.2}}
+document.getElementById('start').addEventListener('click',start);
+document.getElementById('left').addEventListener('pointerdown',()=>move(-1));
+document.getElementById('right').addEventListener('pointerdown',()=>move(1));
+document.getElementById('jump').addEventListener('pointerdown',jump);
+addEventListener('keydown',e=>{if(['ArrowLeft','a','A'].includes(e.key))move(-1);if(['ArrowRight','d','D'].includes(e.key))move(1);if([' ','ArrowUp','w','W'].includes(e.key)){e.preventDefault();jump()}if((e.key==='Enter'||e.key==='r'||e.key==='R')&&over)start()});
+function end(){running=false;over=true;best=Math.max(best,Math.floor(distance));localStorage.setItem('chaosRushBest',best);bestEl.textContent=best;message.textContent='RUN OVER';overlay.style.display='flex';document.querySelector('#card h1').textContent='NICE RUN!';document.querySelector('#card p').textContent=`You reached ${Math.floor(distance)} metres. Can you beat your best?`;document.getElementById('start').textContent='RUN AGAIN'}
+function animate(now){
+ requestAnimationFrame(animate);
+ const dt=Math.min((now-last)/1000||0,.04);last=now;
+ if(running){
+  distance+=speed*dt/2.4;speed=Math.min(25,15+distance*.018);
+  distEl.textContent=Math.floor(distance);
+  player.position.x=THREE.MathUtils.lerp(player.position.x,lane*3.4,Math.min(1,dt*12));
+  vy-=23*dt;playerY=Math.max(0,playerY+vy*dt);if(playerY===0)vy=0;
+  player.position.y=playerY;player.rotation.z=THREE.MathUtils.lerp(player.rotation.z,(lane*-.08),dt*8);
+  for(const o of obstacles){
+    o.mesh.position.z+=speed*dt;
+    o.mesh.rotation.y+=dt*o.spin*.8;
+    if(o.mesh.position.z>2.2&&o.mesh.position.z<3.3){
+      const dx=Math.abs(o.mesh.position.x-player.position.x);
+      const low=o.mesh.position.y<1;
+      if(dx<1.35&&(low?playerY<.95:playerY<.95)){end();break}
+    }
+  }
+  if(obstacles.length&&obstacles[0].mesh.position.z>13){scene.remove(obstacles[0].mesh);obstacles.shift();makeObstacle(-135)}
+ }
+ camera.position.x=THREE.MathUtils.lerp(camera.position.x,player.position.x*.22,dt*3);
+ camera.lookAt(player.position.x*.15,1,-7);
+ renderer.render(scene,camera);
+}
+requestAnimationFrame(animate);
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+</script>
+</body>
+</html>
